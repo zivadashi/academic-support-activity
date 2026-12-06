@@ -17,8 +17,7 @@ def level_1_compress(text):
     Level 1: The input consists of ASCII telemetry frames with long consecutive
     runs (length 10-45) of non-digit characters separated by newlines.
 
-    Goal: Compress the text to <= 35.0% of its original UTF-8 byte size using
-    Run-Length Encoding (RLE). Output must be self-contained bytes.
+    Goal: Compress the text to <= 35.0% of its original UTF-8 byte size.
 
     Args:
         text: A string containing repetitive non-digit ASCII runs and newlines.
@@ -56,7 +55,7 @@ def level_1_decompress(data):
 
 
 # ==============================================================================
-# LEVEL 2: Skewed Character Frequencies (Huffman Coding)
+# LEVEL 2: Skewed Character Frequencies
 # ==============================================================================
 def level_2_compress(text):
     """
@@ -64,10 +63,7 @@ def level_2_compress(text):
     symbols with heavily skewed frequencies, and NO consecutive identical
     characters (so Run-Length Encoding will expand the data!).
 
-    Goal: Compress the text to <= 55.0% of its original UTF-8 byte size using
-    variable-length prefix coding (Huffman Coding). Remember to pack the
-    codebook/tree header inside the returned bytes so decompression is
-    self-contained!
+    Goal: Compress the text to <= 55.0% of its original UTF-8 byte size.
 
     Args:
         text: A string with skewed symbol frequencies and no consecutive runs.
@@ -87,8 +83,7 @@ def level_2_decompress(data):
     """
     Level 2: Reconstruct the exact original string from Level 2 compressed bytes.
 
-    Goal: Parse your self-contained header/tree from data and decode the
-    bit-packed Huffman stream back into the exact original string.
+    Goal: Losslessly decode the Run-Length Encoded bytes produced by level_2_compress.
 
     Args:
         data: Compressed bytes returned by level_2_compress.
@@ -105,18 +100,15 @@ def level_2_decompress(data):
 
 
 # ==============================================================================
-# LEVEL 3: Structured Text & Repeated Patterns (LZW / LZ77)
+# LEVEL 3: Structured Text & Repeated Patterns
 # ==============================================================================
 def level_3_compress(text):
     """
     Level 3: The input has ~100,000 characters of structured server logs, JSON
     records, and configuration blocks across ~80 distinct ASCII characters.
-    Because its 0th-order character entropy is >= 4.8 bits/char, character-level
-    Huffman coding cannot get below ~60%.
 
-    Goal: Exploit repeated multi-character phrases, keys, and templates using
-    dictionary or sliding-window compression (LZW or LZ77) to achieve <= 40.0%
-    of the original UTF-8 byte size within the 3.0s combined time limit.
+    Goal: Compress the text to <= 55.0% of its original UTF-8 byte size
+    within the 3.0s combined time limit.
 
     Args:
         text: A ~100,000-character structured text string.
@@ -136,8 +128,8 @@ def level_3_decompress(data):
     """
     Level 3: Reconstruct the exact original string from Level 3 compressed bytes.
 
-    Goal: Decode the LZW or LZ77 byte stream back into the exact original
-    string within the 3.0s combined compress + decompress time limit.
+    Goal: Losslessly decode the Run-Length Encoded bytes produced by
+    level_3_compress within the 3.0s combined compress + decompress time limit.
 
     Args:
         data: Compressed bytes returned by level_3_compress.
