@@ -1,86 +1,40 @@
-from collections import Counter
-import math
-import random
-import re
-
-
 # ==============================================================================
-# SHARED CONSTANTS & LANGUAGE MODEL
+# SHARED CONSTANTS (Matches skeletons/decipher.py for plug-and-play testing)
 # ==============================================================================
-# Standard English letter probabilities ('a' through 'z'), summing to ~1.0.
-_ENGLISH_FREQ = (
-    0.08167,  # a
-    0.01492,  # b
-    0.02782,  # c
-    0.04253,  # d
-    0.12702,  # e
-    0.02228,  # f
-    0.02015,  # g
-    0.06094,  # h
-    0.06966,  # i
-    0.00153,  # j
-    0.00772,  # k
-    0.04025,  # l
-    0.02406,  # m
-    0.06749,  # n
-    0.07507,  # o
-    0.01929,  # p
-    0.00095,  # q
-    0.05987,  # r
-    0.06327,  # s
-    0.09056,  # t
-    0.02758,  # u
-    0.00978,  # v
-    0.02360,  # w
-    0.00150,  # x
-    0.01974,  # y
-    0.00074,  # z
-)
+ENGLISH_FREQ = {
+    "a": 0.08167, "b": 0.01492, "c": 0.02782, "d": 0.04253,
+    "e": 0.12703, "f": 0.02228, "g": 0.02015, "h": 0.06094,
+    "i": 0.06966, "j": 0.00153, "k": 0.00772, "l": 0.04025,
+    "m": 0.02406, "n": 0.06749, "o": 0.07507, "p": 0.01929,
+    "q": 0.00095, "r": 0.05987, "s": 0.06327, "t": 0.09057,
+    "u": 0.02758, "v": 0.00978, "w": 0.02360, "x": 0.00150,
+    "y": 0.01974, "z": 0.00074,
+}
 
-# Common lowercase English words (as ASCII bytes) for fast Level 3 scoring.
-_COMMON_WORDS = frozenset((
-    b"the", b"be", b"to", b"of", b"and", b"a", b"in", b"that", b"have", b"i",
-    b"it", b"for", b"not", b"on", b"with", b"he", b"as", b"you", b"do", b"at",
-    b"this", b"but", b"his", b"by", b"from", b"they", b"we", b"say", b"her", b"she",
-    b"or", b"an", b"will", b"my", b"one", b"all", b"would", b"there", b"their", b"what",
-    b"so", b"up", b"out", b"if", b"about", b"who", b"get", b"which", b"go", b"me",
-    b"when", b"make", b"can", b"like", b"time", b"no", b"just", b"him", b"know", b"take",
-    b"people", b"into", b"year", b"your", b"good", b"some", b"could", b"them", b"see",
-    b"other", b"than", b"then", b"now", b"look", b"only", b"come", b"its", b"over",
-    b"think", b"also", b"back", b"after", b"use", b"two", b"how", b"our", b"work",
-    b"first", b"well", b"way", b"even", b"new", b"want", b"because", b"any", b"these",
-    b"give", b"day", b"most", b"us", b"is", b"are", b"was", b"were", b"been", b"being",
-    b"has", b"had", b"did", b"does", b"doing", b"made", b"may", b"might", b"must",
-    b"shall", b"should", b"very", b"much", b"more", b"many", b"such",
-    b"where", b"while", b"before", b"through", b"between", b"under", b"around",
-    b"during", b"without", b"within", b"along", b"across", b"against", b"until",
-    b"each", b"every", b"both", b"few", b"several", b"another", b"same", b"own",
-    b"long", b"great", b"little", b"large", b"small", b"high", b"low", b"early",
-    b"late", b"young", b"old", b"right", b"left", b"next", b"last", b"still", b"never",
-    b"always", b"often", b"sometimes", b"here", b"away", b"again", b"once", b"yet",
-    b"too", b"almost", b"already", b"enough", b"quite", b"rather", b"however",
-    b"although", b"though", b"since", b"unless", b"whether", b"those",
-    b"things", b"thing", b"place", b"world", b"life", b"hand", b"part", b"child",
-    b"eye", b"woman", b"man", b"system", b"case", b"point", b"week", b"group",
-    b"number", b"fact", b"home", b"water", b"room", b"mother", b"area", b"money",
-    b"story", b"month", b"book", b"word", b"study", b"light", b"night", b"morning",
-    b"evening", b"earth", b"city", b"house", b"tree", b"river", b"mountain", b"ocean",
-    b"wind", b"rain", b"sun", b"star", b"road", b"bridge", b"field", b"stone", b"wood",
-    b"paper", b"music", b"voice", b"sound", b"color", b"form", b"line", b"name",
-    b"need", b"feel", b"seem", b"leave", b"call", b"keep", b"let", b"begin",
-    b"help", b"talk", b"turn", b"start", b"show", b"hear", b"play", b"run", b"move",
-    b"live", b"believe", b"hold", b"bring", b"happen", b"write", b"provide", b"sit",
-    b"stand", b"lose", b"pay", b"meet", b"include", b"continue", b"set", b"learn",
-    b"change", b"lead", b"understand", b"watch", b"follow", b"stop", b"create",
-    b"speak", b"read", b"allow", b"add", b"spend", b"grow", b"open", b"walk", b"win",
-    b"offer", b"remember", b"love", b"consider", b"appear", b"buy", b"wait", b"serve",
-    b"send", b"expect", b"build", b"stay", b"fall", b"cut", b"reach", b"remain",
-    b"suggest", b"raise", b"pass", b"sell", b"require", b"report", b"decide", b"pull",
-))
+COMMON_WORDS = frozenset({
+    "the", "be", "to", "of", "and", "a", "in", "that", "have", "i",
+    "it", "for", "not", "on", "with", "he", "as", "you", "do", "at",
+    "this", "but", "his", "by", "from", "they", "we", "say", "her", "she",
+    "or", "an", "will", "my", "one", "all", "would", "there", "their", "what",
+    "so", "up", "out", "if", "about", "who", "get", "which", "go", "me",
+    "when", "make", "can", "like", "time", "no", "just", "him", "know", "take",
+    "people", "into", "year", "your", "good", "some", "could", "them", "see", "other",
+    "than", "then", "now", "look", "only", "come", "its", "over", "think", "also",
+    "back", "after", "use", "two", "how", "our", "work", "first", "well", "way",
+    "even", "new", "want", "because", "any", "these", "give", "day", "most", "us",
+    "is", "are", "was", "were", "been", "being", "has", "had", "did", "does",
+    "am", "may", "might", "must", "shall", "should", "made", "said", "found", "used",
+    "called", "known", "seen", "given", "taken", "built", "kept", "held", "left", "brought",
+    "thought", "became", "began", "wrote", "read", "through", "long", "very", "much", "before",
+    "where", "between", "both", "under", "while", "still", "each", "those", "every", "great",
+    "world", "small", "large", "many", "such", "water", "light", "earth", "stone", "wood",
+    "wind", "rain", "sun", "sea", "land", "river", "hill", "road", "city", "town",
+    "house", "room", "door", "wall", "book", "word", "name", "line", "form", "part",
+    "place", "life", "hand", "eye", "head", "voice", "sound", "air", "fire", "cold",
+    "warm", "dark", "high", "low", "deep", "wide", "near", "far", "early", "old",
+})
 
-# ~7,000-character self-contained general English prose reference text for
-# training the character-and-boundary n-gram model used in Level 3.
-_ENGLISH_REFERENCE_TEXT = (
+ENGLISH_REFERENCE_TEXT = (
     "Across the quiet valley, the morning mist lingered above the riverbanks "
     "before slowly lifting toward the pine ridges. Travelers along the stone "
     "road often paused at the old wooden bridge to watch small boats drift "
@@ -164,76 +118,6 @@ _ENGLISH_REFERENCE_TEXT = (
 )
 
 
-def _find_caesar_shift(letter_indices):
-    """
-    Finds the most likely Caesar shift (0..25) for a sequence of letter indices
-    using the Chi-squared statistic against standard English frequencies.
-
-    Args:
-        letter_indices (list[int]): Letter indices in 0..25 ('a'..'z').
-
-    Returns:
-        int: Estimated encryption shift s in 0..25 such that
-            plaintext_idx = (cipher_idx - s) % 26.
-    """
-    total = len(letter_indices)
-    if total == 0:
-        return 0
-
-    counts = [0] * 26
-    for idx in letter_indices:
-        counts[idx] += 1
-
-    best_shift = 0
-    best_chi2 = float("inf")
-    for shift in range(26):
-        chi2 = 0.0
-        for p_idx in range(26):
-            observed = counts[(p_idx + shift) % 26]
-            expected = total * _ENGLISH_FREQ[p_idx]
-            diff = observed - expected
-            chi2 += (diff * diff) / expected
-        if chi2 < best_chi2:
-            best_chi2 = chi2
-            best_shift = shift
-
-    return best_shift
-
-
-def _apply_shifts(text, shifts):
-    """
-    Decrypts ASCII letters in text using a repeating sequence of Caesar shifts,
-    preserving case and leaving all non-ASCII-letter characters untouched.
-
-    Args:
-        text (str): The encrypted input text.
-        shifts (list[int]): Repeating encryption shifts (0..25) applied to
-            successive ASCII alphabetic characters.
-
-    Returns:
-        str: Decrypted text.
-    """
-    key_len = len(shifts)
-    if key_len == 0:
-        return text
-
-    out = []
-    alpha_pos = 0
-    for ch in text:
-        code = ord(ch)
-        if 65 <= code <= 90:
-            shift = shifts[alpha_pos % key_len]
-            out.append(chr(((code - 65 - shift) % 26) + 65))
-            alpha_pos += 1
-        elif 97 <= code <= 122:
-            shift = shifts[alpha_pos % key_len]
-            out.append(chr(((code - 97 - shift) % 26) + 97))
-            alpha_pos += 1
-        else:
-            out.append(ch)
-    return "".join(out)
-
-
 # ==============================================================================
 # LEVEL 1: Caesar Cipher
 # ==============================================================================
@@ -241,6 +125,8 @@ def level_1_caesar(ciphertext):
     """
     Decrypts a Caesar cipher by scoring all 26 shifts with Chi-squared
     letter frequency analysis and choosing the minimum Chi-squared shift.
+
+    Self-contained so it can be pasted directly into skeletons/decipher.py.
 
     Args:
         ciphertext (str): Caesar-encrypted ASCII text.
@@ -256,41 +142,43 @@ def level_1_caesar(ciphertext):
         elif 97 <= code <= 122:
             letter_indices.append(code - 97)
 
-    if not letter_indices:
+    total = len(letter_indices)
+    if total == 0:
         return ciphertext
 
-    shift = _find_caesar_shift(letter_indices)
-    return _apply_shifts(ciphertext, [shift])
+    counts = [0] * 26
+    for idx in letter_indices:
+        counts[idx] += 1
+
+    freq_tuple = tuple(ENGLISH_FREQ[chr(97 + i)] for i in range(26))
+    best_shift = 0
+    best_chi2 = float("inf")
+    for shift in range(26):
+        chi2 = 0.0
+        for p_idx in range(26):
+            observed = counts[(p_idx + shift) % 26]
+            expected = total * freq_tuple[p_idx]
+            diff = observed - expected
+            chi2 += (diff * diff) / expected
+        if chi2 < best_chi2:
+            best_chi2 = chi2
+            best_shift = shift
+
+    out = []
+    for ch in ciphertext:
+        code = ord(ch)
+        if 65 <= code <= 90:
+            out.append(chr(((code - 65 - best_shift) % 26) + 65))
+        elif 97 <= code <= 122:
+            out.append(chr(((code - 97 - best_shift) % 26) + 97))
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 # ==============================================================================
 # LEVEL 2: Vigenere Cipher
 # ==============================================================================
-def _index_of_coincidence(column):
-    """
-    Computes the Index of Coincidence for a sequence of letter indices (0..25).
-
-    Args:
-        column (list[int]): Letter indices belonging to one key column.
-
-    Returns:
-        float: Index of Coincidence in [0.0, 1.0].
-    """
-    n = len(column)
-    if n < 2:
-        return 0.0
-
-    counts = [0] * 26
-    for idx in column:
-        counts[idx] += 1
-
-    numerator = 0
-    for c in counts:
-        if c > 1:
-            numerator += c * (c - 1)
-    return numerator / (n * (n - 1))
-
-
 def level_2_vigenere(ciphertext):
     """
     Decrypts a Vigenere cipher with unknown keyword and length (2..12).
@@ -299,12 +187,68 @@ def level_2_vigenere(ciphertext):
     avoid multiples such as 2L), then cracks each column independently using
     Chi-squared Caesar analysis. Keyword index advances only on ASCII letters.
 
+    Self-contained so it can be pasted directly into skeletons/decipher.py.
+
     Args:
         ciphertext (str): Vigenere-encrypted ASCII text.
 
     Returns:
         str: The decrypted plaintext with original case and non-letters intact.
     """
+    freq_tuple = tuple(ENGLISH_FREQ[chr(97 + i)] for i in range(26))
+
+    def index_of_coincidence(column):
+        col_n = len(column)
+        if col_n < 2:
+            return 0.0
+        counts = [0] * 26
+        for idx in column:
+            counts[idx] += 1
+        numerator = 0
+        for c in counts:
+            if c > 1:
+                numerator += c * (c - 1)
+        return numerator / (col_n * (col_n - 1))
+
+    def find_caesar_shift(column):
+        total = len(column)
+        if total == 0:
+            return 0
+        counts = [0] * 26
+        for idx in column:
+            counts[idx] += 1
+        best_shift = 0
+        best_chi2 = float("inf")
+        for shift in range(26):
+            chi2 = 0.0
+            for p_idx in range(26):
+                observed = counts[(p_idx + shift) % 26]
+                expected = total * freq_tuple[p_idx]
+                diff = observed - expected
+                chi2 += (diff * diff) / expected
+            if chi2 < best_chi2:
+                best_chi2 = chi2
+                best_shift = shift
+        return best_shift
+
+    def apply_shifts(text, shifts):
+        k_len = len(shifts)
+        out = []
+        alpha_pos = 0
+        for ch in text:
+            code = ord(ch)
+            if 65 <= code <= 90:
+                shift = shifts[alpha_pos % k_len]
+                out.append(chr(((code - 65 - shift) % 26) + 65))
+                alpha_pos += 1
+            elif 97 <= code <= 122:
+                shift = shifts[alpha_pos % k_len]
+                out.append(chr(((code - 97 - shift) % 26) + 97))
+                alpha_pos += 1
+            else:
+                out.append(ch)
+        return "".join(out)
+
     letter_indices = []
     for ch in ciphertext:
         code = ord(ch)
@@ -317,13 +261,13 @@ def level_2_vigenere(ciphertext):
     if n == 0:
         return ciphertext
     if n < 4:
-        return _apply_shifts(ciphertext, [_find_caesar_shift(letter_indices)])
+        return apply_shifts(ciphertext, [find_caesar_shift(letter_indices)])
 
     max_candidate_len = min(12, n // 2)
     ioc_by_len = {}
     for key_len in range(2, max_candidate_len + 1):
         col_iocs = [
-            _index_of_coincidence(letter_indices[offset::key_len])
+            index_of_coincidence(letter_indices[offset::key_len])
             for offset in range(key_len)
         ]
         ioc_by_len[key_len] = sum(col_iocs) / key_len
@@ -342,216 +286,15 @@ def level_2_vigenere(ciphertext):
         best_len = max(ioc_by_len, key=ioc_by_len.get)
 
     shifts = [
-        _find_caesar_shift(letter_indices[offset::best_len])
+        find_caesar_shift(letter_indices[offset::best_len])
         for offset in range(best_len)
     ]
-    return _apply_shifts(ciphertext, shifts)
+    return apply_shifts(ciphertext, shifts)
 
 
 # ==============================================================================
 # LEVEL 3: Monoalphabetic Substitution Cipher
 # ==============================================================================
-_ALPHABET_SIZE = 27  # 0..25 for 'a'..'z', 26 for collapsed word boundaries
-_SPACE_SYM = 26
-_LOWER_ALPHA = "abcdefghijklmnopqrstuvwxyz"
-
-
-def _encode_with_boundaries(text):
-    """
-    Converts text into integer symbols in 0..26, mapping ASCII letters to
-    0..25 and collapsing runs of non-letters into a single boundary symbol 26.
-
-    Args:
-        text (str): Input string to encode.
-
-    Returns:
-        list[int]: Symbol sequence flanked by boundary symbols.
-    """
-    seq = [_SPACE_SYM]
-    prev_space = True
-    for ch in text:
-        code = ord(ch)
-        if 65 <= code <= 90:
-            seq.append(code - 65)
-            prev_space = False
-        elif 97 <= code <= 122:
-            seq.append(code - 97)
-            prev_space = False
-        elif not prev_space:
-            seq.append(_SPACE_SYM)
-            prev_space = True
-
-    if not prev_space:
-        seq.append(_SPACE_SYM)
-    return seq
-
-
-def _build_ngram_tables(reference_text):
-    """
-    Builds flat log-probability lookup tables for 27-symbol bigrams (729) and
-    trigrams (19,683) from an English reference passage.
-
-    Args:
-        reference_text (str): Clean English reference prose.
-
-    Returns:
-        tuple[list[float], list[float]]: Flat bigram and trigram log-prob tables.
-    """
-    seq = _encode_with_boundaries(reference_text)
-    bi_counts = [0] * (_ALPHABET_SIZE * _ALPHABET_SIZE)
-    tri_counts = [0] * (_ALPHABET_SIZE * _ALPHABET_SIZE * _ALPHABET_SIZE)
-
-    n = len(seq)
-    for i in range(n - 1):
-        bi_counts[seq[i] * _ALPHABET_SIZE + seq[i + 1]] += 1
-    for i in range(n - 2):
-        tri_counts[(seq[i] * _ALPHABET_SIZE + seq[i + 1]) * _ALPHABET_SIZE + seq[i + 2]] += 1
-
-    bi_alpha = 0.1
-    bi_denom = (n - 1) + bi_alpha * (_ALPHABET_SIZE * _ALPHABET_SIZE)
-    bi_table = [math.log((c + bi_alpha) / bi_denom) for c in bi_counts]
-
-    tri_alpha = 0.05
-    tri_denom = (n - 2) + tri_alpha * (_ALPHABET_SIZE * _ALPHABET_SIZE * _ALPHABET_SIZE)
-    tri_table = [math.log((c + tri_alpha) / tri_denom) for c in tri_counts]
-
-    return bi_table, tri_table
-
-
-_BI_TABLE, _TRI_TABLE = _build_ngram_tables(_ENGLISH_REFERENCE_TEXT)
-_FREQ_ORDER_INDICES = sorted(range(26), key=lambda i: _ENGLISH_FREQ[i], reverse=True)
-_ALL_LETTER_PAIRS = tuple((a, b) for a in range(26) for b in range(a + 1, 26))
-_LOWER_BYTES = b"abcdefghijklmnopqrstuvwxyz"
-
-
-def _swap_ngram_delta(a, b, key, letter_bis, letter_tris, bi_table, tri_table):
-    """
-    Computes the exact change in bigram + trigram log-probability score if
-    key[a] and key[b] are swapped.
-
-    Args:
-        a (int): First cipher symbol (0..25).
-        b (int): Second cipher symbol (0..25).
-        key (list[int]): Current length-27 mapping (key[cipher_sym] = plain_sym).
-        letter_bis (list[list[tuple[int, int, int]]]): Bigrams indexed by cipher letter.
-        letter_tris (list[list[tuple[int, int, int, int]]]): Trigrams indexed by cipher letter.
-        bi_table (list[float]): Flat bigram log-probability table.
-        tri_table (list[float]): Flat trigram log-probability table.
-
-    Returns:
-        float: Score delta (new_score - old_score).
-    """
-    pa = key[a]
-    pb = key[b]
-    delta = 0.0
-
-    for u, v, cnt in letter_bis[a]:
-        if u != b and v != b:
-            old_s = bi_table[key[u] * 27 + key[v]]
-            nu = pb if u == a else key[u]
-            nv = pb if v == a else key[v]
-            delta += (bi_table[nu * 27 + nv] - old_s) * cnt
-    for u, v, cnt in letter_bis[b]:
-        old_s = bi_table[key[u] * 27 + key[v]]
-        nu = pa if u == b else (pb if u == a else key[u])
-        nv = pa if v == b else (pb if v == a else key[v])
-        delta += (bi_table[nu * 27 + nv] - old_s) * cnt
-
-    for u, v, w, cnt in letter_tris[a]:
-        if u != b and v != b and w != b:
-            old_s = tri_table[(key[u] * 27 + key[v]) * 27 + key[w]]
-            nu = pb if u == a else key[u]
-            nv = pb if v == a else key[v]
-            nw = pb if w == a else key[w]
-            delta += (tri_table[(nu * 27 + nv) * 27 + nw] - old_s) * cnt
-    for u, v, w, cnt in letter_tris[b]:
-        old_s = tri_table[(key[u] * 27 + key[v]) * 27 + key[w]]
-        nu = pa if u == b else (pb if u == a else key[u])
-        nv = pa if v == b else (pb if v == a else key[v])
-        nw = pa if w == b else (pb if w == a else key[w])
-        delta += (tri_table[(nu * 27 + nv) * 27 + nw] - old_s) * cnt
-
-    return delta
-
-
-def _score_word_bonus(key, word_items):
-    """
-    Computes the common-word match bonus for a candidate decryption key.
-
-    Args:
-        key (list[int]): Length-27 mapping (key[cipher_sym] = plain_sym).
-        word_items (list[tuple[bytes, int]]): Unique lowercase cipher words and counts.
-
-    Returns:
-        float: Weighted common-word match bonus.
-    """
-    trans = bytes.maketrans(_LOWER_BYTES, bytes(97 + key[i] for i in range(26)))
-    bonus = 0.0
-    common = _COMMON_WORDS
-    for cword, cnt in word_items:
-        pword = cword.translate(trans)
-        if pword in common:
-            wlen = len(pword)
-            weight = 1.5 if wlen == 1 else (3.5 * wlen)
-            bonus += weight * cnt
-    return bonus
-
-
-def _polish_hill_climb(key, letter_bis, letter_tris, bi_table, tri_table, word_items, base_ngram):
-    """
-    Runs steepest-ascent pairwise swap hill climbing optimizing the combined
-    bigram + trigram log-probability score and common-word match bonus.
-
-    Args:
-        key (list[int]): Mutable length-27 decryption key modified in place.
-        letter_bis (list[list[tuple[int, int, int]]]): Bigrams indexed by cipher letter.
-        letter_tris (list[list[tuple[int, int, int, int]]]): Trigrams indexed by cipher letter.
-        bi_table (list[float]): Flat bigram log-probability table.
-        tri_table (list[float]): Flat trigram log-probability table.
-        word_items (list[tuple[bytes, int]]): Unique cipher words and their counts.
-        base_ngram (float): Current n-gram score of key.
-
-    Returns:
-        tuple[list[int], float]: Optimized key and its combined total score.
-    """
-    cur_ngram = base_ngram
-    cur_word = _score_word_bonus(key, word_items)
-    cur_total = cur_ngram + cur_word
-
-    while True:
-        best_delta_total = 1e-9
-        best_pair = None
-        best_ngram = cur_ngram
-        best_word = cur_word
-
-        for a, b in _ALL_LETTER_PAIRS:
-            delta_ng = _swap_ngram_delta(
-                a, b, key, letter_bis, letter_tris, bi_table, tri_table
-            )
-            key[a], key[b] = key[b], key[a]
-            new_word = _score_word_bonus(key, word_items)
-            key[a], key[b] = key[b], key[a]
-
-            cand_ngram = cur_ngram + delta_ng
-            delta_total = (cand_ngram + new_word) - cur_total
-            if delta_total > best_delta_total:
-                best_delta_total = delta_total
-                best_pair = (a, b)
-                best_ngram = cand_ngram
-                best_word = new_word
-
-        if best_pair is None:
-            break
-
-        a, b = best_pair
-        key[a], key[b] = key[b], key[a]
-        cur_ngram = best_ngram
-        cur_word = best_word
-        cur_total = cur_ngram + cur_word
-
-    return key, cur_total
-
-
 def level_3_substitution(ciphertext):
     """
     Decrypts a monoalphabetic substitution cipher using deterministic seeded
@@ -559,13 +302,167 @@ def level_3_substitution(ciphertext):
     optimizing a character-and-boundary bigram/trigram log-probability model
     combined with a common-word match bonus.
 
+    Self-contained so it can be pasted directly into skeletons/decipher.py.
+
     Args:
         ciphertext (str): Monoalphabetic substitution-encrypted ASCII text.
 
     Returns:
         str: The decrypted plaintext with original case and non-letters intact.
     """
-    seq = _encode_with_boundaries(ciphertext)
+    from collections import Counter
+    import math
+    import random
+    import re
+
+    alphabet_size = 27  # 0..25 for 'a'..'z', 26 for collapsed word boundaries
+    space_sym = 26
+    lower_alpha = "abcdefghijklmnopqrstuvwxyz"
+    lower_bytes = b"abcdefghijklmnopqrstuvwxyz"
+
+    def encode_with_boundaries(text):
+        seq = [space_sym]
+        prev_space = True
+        for ch in text:
+            code = ord(ch)
+            if 65 <= code <= 90:
+                seq.append(code - 65)
+                prev_space = False
+            elif 97 <= code <= 122:
+                seq.append(code - 97)
+                prev_space = False
+            elif not prev_space:
+                seq.append(space_sym)
+                prev_space = True
+
+        if not prev_space:
+            seq.append(space_sym)
+        return seq
+
+    def build_model():
+        cache = getattr(level_3_substitution, "_model_cache", None)
+        cache_key = (id(ENGLISH_REFERENCE_TEXT), id(COMMON_WORDS), id(ENGLISH_FREQ))
+        if cache is not None and cache[0] == cache_key:
+            return cache[1]
+
+        ref_seq = encode_with_boundaries(ENGLISH_REFERENCE_TEXT)
+        bi_counts = [0] * (alphabet_size * alphabet_size)
+        tri_counts = [0] * (alphabet_size * alphabet_size * alphabet_size)
+
+        ref_n = len(ref_seq)
+        for i in range(ref_n - 1):
+            bi_counts[ref_seq[i] * alphabet_size + ref_seq[i + 1]] += 1
+        for i in range(ref_n - 2):
+            tri_counts[
+                (ref_seq[i] * alphabet_size + ref_seq[i + 1]) * alphabet_size
+                + ref_seq[i + 2]
+            ] += 1
+
+        bi_alpha = 0.1
+        bi_denom = (ref_n - 1) + bi_alpha * (alphabet_size * alphabet_size)
+        bi_table = [math.log((c + bi_alpha) / bi_denom) for c in bi_counts]
+
+        tri_alpha = 0.05
+        tri_denom = (ref_n - 2) + tri_alpha * (
+            alphabet_size * alphabet_size * alphabet_size
+        )
+        tri_table = [math.log((c + tri_alpha) / tri_denom) for c in tri_counts]
+
+        freq_order = sorted(
+            range(26), key=lambda i: ENGLISH_FREQ[chr(97 + i)], reverse=True
+        )
+        common_bytes = frozenset(w.lower().encode("ascii") for w in COMMON_WORDS)
+        all_pairs = tuple((a, b) for a in range(26) for b in range(a + 1, 26))
+
+        model = (bi_table, tri_table, freq_order, common_bytes, all_pairs)
+        level_3_substitution._model_cache = (cache_key, model)
+        return model
+
+    def swap_ngram_delta(a, b, key, letter_bis, letter_tris, bi_table, tri_table):
+        pa = key[a]
+        pb = key[b]
+        delta = 0.0
+
+        for u, v, cnt in letter_bis[a]:
+            if u != b and v != b:
+                old_s = bi_table[key[u] * 27 + key[v]]
+                nu = pb if u == a else key[u]
+                nv = pb if v == a else key[v]
+                delta += (bi_table[nu * 27 + nv] - old_s) * cnt
+        for u, v, cnt in letter_bis[b]:
+            old_s = bi_table[key[u] * 27 + key[v]]
+            nu = pa if u == b else (pb if u == a else key[u])
+            nv = pa if v == b else (pb if v == a else key[v])
+            delta += (bi_table[nu * 27 + nv] - old_s) * cnt
+
+        for u, v, w, cnt in letter_tris[a]:
+            if u != b and v != b and w != b:
+                old_s = tri_table[(key[u] * 27 + key[v]) * 27 + key[w]]
+                nu = pb if u == a else key[u]
+                nv = pb if v == a else key[v]
+                nw = pb if w == a else key[w]
+                delta += (tri_table[(nu * 27 + nv) * 27 + nw] - old_s) * cnt
+        for u, v, w, cnt in letter_tris[b]:
+            old_s = tri_table[(key[u] * 27 + key[v]) * 27 + key[w]]
+            nu = pa if u == b else (pb if u == a else key[u])
+            nv = pa if v == b else (pb if v == a else key[v])
+            nw = pa if w == b else (pb if w == a else key[w])
+            delta += (tri_table[(nu * 27 + nv) * 27 + nw] - old_s) * cnt
+
+        return delta
+
+    def score_word_bonus(key, word_items, common_bytes):
+        trans = bytes.maketrans(lower_bytes, bytes(97 + key[i] for i in range(26)))
+        bonus = 0.0
+        for cword, cnt in word_items:
+            pword = cword.translate(trans)
+            if pword in common_bytes:
+                wlen = len(pword)
+                weight = 1.5 if wlen == 1 else (3.5 * wlen)
+                bonus += weight * cnt
+        return bonus
+
+    def polish_hill_climb(
+        key, letter_bis, letter_tris, bi_table, tri_table, word_items, common_bytes, all_pairs, base_ngram
+    ):
+        cur_ngram = base_ngram
+        cur_word = score_word_bonus(key, word_items, common_bytes)
+        cur_total = cur_ngram + cur_word
+
+        while True:
+            best_delta_total = 1e-9
+            best_pair = None
+            best_ngram = cur_ngram
+            best_word = cur_word
+
+            for a, b in all_pairs:
+                delta_ng = swap_ngram_delta(
+                    a, b, key, letter_bis, letter_tris, bi_table, tri_table
+                )
+                key[a], key[b] = key[b], key[a]
+                new_word = score_word_bonus(key, word_items, common_bytes)
+                key[a], key[b] = key[b], key[a]
+
+                cand_ngram = cur_ngram + delta_ng
+                delta_total = (cand_ngram + new_word) - cur_total
+                if delta_total > best_delta_total:
+                    best_delta_total = delta_total
+                    best_pair = (a, b)
+                    best_ngram = cand_ngram
+                    best_word = new_word
+
+            if best_pair is None:
+                break
+
+            a, b = best_pair
+            key[a], key[b] = key[b], key[a]
+            cur_ngram = best_ngram
+            cur_word = best_word
+            cur_total = cur_ngram + cur_word
+
+        return key, cur_total
+
+    seq = encode_with_boundaries(ciphertext)
     alpha_counts = [0] * 26
     has_alpha = False
     for sym in seq:
@@ -575,6 +472,8 @@ def level_3_substitution(ciphertext):
 
     if not has_alpha:
         return ciphertext
+
+    bi_table, tri_table, freq_order, common_bytes, all_pairs = build_model()
 
     # Collect unique bigram and trigram frequencies for fast incremental deltas.
     bi_freq = Counter((seq[i], seq[i + 1]) for i in range(len(seq) - 1))
@@ -602,14 +501,12 @@ def level_3_substitution(ciphertext):
     word_items = list(
         Counter(re.findall(rb"[a-z]+", ciphertext.lower().encode("ascii", "ignore"))).items()
     )
-    bi_table = _BI_TABLE
-    tri_table = _TRI_TABLE
 
     # Build a frequency-aligned starting key as Restart 0.
     cipher_by_freq = sorted(range(26), key=lambda i: alpha_counts[i], reverse=True)
     freq_seed_key = [0] * 27
-    freq_seed_key[_SPACE_SYM] = _SPACE_SYM
-    for c_sym, p_sym in zip(cipher_by_freq, _FREQ_ORDER_INDICES):
+    freq_seed_key[space_sym] = space_sym
+    for c_sym, p_sym in zip(cipher_by_freq, freq_order):
         freq_seed_key[c_sym] = p_sym
 
     rng = random.Random(42)
@@ -626,7 +523,7 @@ def level_3_substitution(ciphertext):
         else:
             perm = list(range(26))
             rng.shuffle(perm)
-            key = perm + [_SPACE_SYM]
+            key = perm + [space_sym]
 
         cur_score = 0.0
         for u, v, cnt in unique_bis:
@@ -644,7 +541,7 @@ def level_3_substitution(ciphertext):
             if b >= a:
                 b += 1
 
-            delta = _swap_ngram_delta(
+            delta = swap_ngram_delta(
                 a, b, key, letter_bis, letter_tris, bi_table, tri_table
             )
             if delta >= 0.0 or rng.random() < math.exp(delta / temp):
@@ -663,15 +560,23 @@ def level_3_substitution(ciphertext):
     global_best_key = None
     global_best_total = float("-inf")
     for cand_key, cand_score in sa_candidates.values():
-        polished_key, total_score = _polish_hill_climb(
-            cand_key, letter_bis, letter_tris, bi_table, tri_table, word_items, cand_score
+        polished_key, total_score = polish_hill_climb(
+            cand_key,
+            letter_bis,
+            letter_tris,
+            bi_table,
+            tri_table,
+            word_items,
+            common_bytes,
+            all_pairs,
+            cand_score,
         )
         if total_score > global_best_total:
             global_best_total = total_score
             global_best_key = polished_key
 
     # Apply the winning key preserving original ASCII case and non-letters.
-    lower_plain = "".join(_LOWER_ALPHA[global_best_key[i]] for i in range(26))
+    lower_plain = "".join(lower_alpha[global_best_key[i]] for i in range(26))
     upper_plain = lower_plain.upper()
-    trans_table = str.maketrans(_LOWER_ALPHA + _LOWER_ALPHA.upper(), lower_plain + upper_plain)
+    trans_table = str.maketrans(lower_alpha + lower_alpha.upper(), lower_plain + upper_plain)
     return ciphertext.translate(trans_table)
