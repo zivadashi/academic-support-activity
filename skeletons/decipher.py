@@ -141,8 +141,8 @@ def level_1_caesar(ciphertext):
 
     Goal:
         Automatically recover the exact plaintext (100.0% accuracy across all
-        test cases) without knowing the secret shift, e.g. by comparing the
-        letter distribution of each candidate shift against ENGLISH_FREQ.
+        test cases) without knowing the secret shift.
+        Hint: Use ENGLISH_FREQ.
 
     Args:
         ciphertext: A Caesar-encrypted string.
@@ -176,8 +176,7 @@ def level_2_vigenere(ciphertext):
     Goal:
         Automatically recover the exact plaintext (100.0% accuracy across all
         test cases within the 5.0s total time limit) without knowing the
-        keyword or its length, e.g. by estimating key length via Index of
-        Coincidence (IoC) and cracking each column independently.
+        keyword or its length.
 
     Args:
         ciphertext: A Vigenere-encrypted string.
@@ -209,9 +208,8 @@ def level_3_substitution(ciphertext):
 
     Goal:
         Automatically recover the plaintext with >= 98.0% character accuracy
-        on every test case within the 10.0s total time limit, e.g. by using
-        hill climbing / simulated annealing with n-gram log-probabilities
-        trained on ENGLISH_REFERENCE_TEXT and word matches from COMMON_WORDS.
+        on every test case within the 10.0s total time limit. 
+        Hint: Use ENGLISH_REFERENCE_TEXT and COMMON_WORDS.
 
     Args:
         ciphertext: A substitution-encrypted string.
@@ -228,10 +226,8 @@ def level_3_substitution(ciphertext):
 
 
 # ==============================================================================
-# SIMULATION TESTERS (Pre-implemented)
+# SIMULATION TESTERS
 # ==============================================================================
-# Please do not peek at or hardcode against the encoded test plaintexts below;
-# your decipherer should work on any unseen English text!
 
 _LEVEL_1_TESTS_B64 = [
     (
