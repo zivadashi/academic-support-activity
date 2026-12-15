@@ -285,15 +285,6 @@ def _generate_level_3_text():
     return text
 
 
-def _get_level_hint(target_ratio):
-    """Returns a level-appropriate optimization hint based on target_ratio."""
-    if target_ratio <= 35.0:
-        return "Hint: Collapse consecutive identical characters into (count, char) pairs using Run-Length Encoding."
-    if target_ratio <= 40.0:
-        return "Hint: Use LZW (12-16 bit codes) or LZ77 (sliding window + hash table) to replace repeated phrases."
-    return "Hint: Build a Huffman tree, pack variable-length bit codes into bytes, and store a compact codebook header."
-
-
 def evaluate_compression(original_text, compress_fn, decompress_fn, target_ratio, time_limit=None):
     """Evaluates lossless correctness, compression ratio, and runtime."""
     pre_modules = set(sys.modules)
@@ -382,7 +373,6 @@ def evaluate_compression(original_text, compress_fn, decompress_fn, target_ratio
 
     if ratio > target_ratio:
         print(f"Status: FAILED. Compression ratio {ratio:.2f}% exceeds target <= {target_ratio:.1f}%.")
-        print(_get_level_hint(target_ratio))
         return
 
     print("Status: PASSED!")

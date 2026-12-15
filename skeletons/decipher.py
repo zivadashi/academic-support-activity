@@ -497,25 +497,6 @@ def _char_accuracy(expected, actual):
     return (matches / max_len) * 100.0
 
 
-def _get_level_hint(min_accuracy, time_limit):
-    """Returns a level-appropriate cryptanalysis hint."""
-    if min_accuracy >= 100.0 and time_limit is None:
-        return (
-            "Hint: Try all 26 shifts, compute letter frequencies over alphabetic "
-            "characters, and pick the shift minimizing the Chi-squared score against ENGLISH_FREQ."
-        )
-    if min_accuracy >= 100.0:
-        return (
-            "Hint: Estimate the keyword length using Index of Coincidence (IoC) across "
-            "columns, then solve each column independently as a Caesar cipher."
-        )
-    return (
-        "Hint: Single-letter frequencies alone are ambiguous. Use hill climbing or "
-        "simulated annealing with bigram/trigram log-probabilities from "
-        "ENGLISH_REFERENCE_TEXT and word checks from COMMON_WORDS."
-    )
-
-
 def evaluate_deciphering(test_cases, decipher_fn, min_accuracy, time_limit=None):
     """Evaluates deciphering accuracy and runtime across a list of (plaintext, ciphertext) cases."""
     accuracies = []
@@ -565,7 +546,6 @@ def evaluate_deciphering(test_cases, decipher_fn, min_accuracy, time_limit=None)
         print(
             f"Status: FAILED. Not all cases reached the required {min_accuracy:.1f}% accuracy."
         )
-        print(_get_level_hint(min_accuracy, time_limit))
         return
 
     if time_limit is not None and total_time > time_limit:
